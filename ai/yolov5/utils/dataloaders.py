@@ -7,6 +7,7 @@ import hashlib
 import json
 import math
 import os
+import platform
 import random
 import shutil
 import time
@@ -260,6 +261,9 @@ class _RepeatSampler:
             yield from iter(self.sampler)
 
 
+WEBCAM_WIDTH, WEBCAM_HEIGHT = 1280, 720  # capture resolution requested from local webcams
+
+
 class LoadScreenshots:
     """Loads and processes screenshots for YOLOv5 detection from specified screen regions using mss."""
 
@@ -274,7 +278,7 @@ class LoadScreenshots:
         import mss
 
         source, *params = source.split()
-        self.screen, left, top, width, height = 2, None, None, None, None  # default to full screen 0 #changer le 2 à l'écran qu'on veut, 0 ça prends tout les screens
+        self.screen, left, top, width, height = 0, None, None, None, None  # default to all screens ("screen 2" for the second one)
         if len(params) == 1:
             self.screen = int(params[0])
         elif len(params) == 4:
@@ -437,7 +441,6 @@ class LoadStreams:
         """Initializes a stream loader for processing video streams with YOLOv5, supporting various sources including
         YouTube.
         """
-        from detect import largeurcam, hauteurcam
         torch.backends.cudnn.benchmark = True  # faster for fixed-size inference
         self.mode = "stream"
         self.img_size = img_size
@@ -460,9 +463,12 @@ class LoadStreams:
             if s == 0:
                 assert not is_colab(), "--source 0 webcam unsupported on Colab. Rerun command in a local environment."
                 assert not is_kaggle(), "--source 0 webcam unsupported on Kaggle. Rerun command in a local environment."
-            cap = cv2.VideoCapture(s, cv2.CAP_DSHOW)
-            cap.set(cv2.CAP_PROP_FRAME_WIDTH, largeurcam)  # Forcer la largeur à la variable dans detect.py
-            cap.set(cv2.CAP_PROP_FRAME_HEIGHT, hauteurcam)  # Forcer la hauteur à la variable dans detect.py
+            if isinstance(s, int):  # local webcam: DirectShow on Windows and forced resolution
+                cap = cv2.VideoCapture(s, cv2.CAP_DSHOW if platform.system() == "Windows" else cv2.CAP_ANY)
+                cap.set(cv2.CAP_PROP_FRAME_WIDTH, WEBCAM_WIDTH)
+                cap.set(cv2.CAP_PROP_FRAME_HEIGHT, WEBCAM_HEIGHT)
+            else:
+                cap = cv2.VideoCapture(s)
             assert cap.isOpened(), f"{st}Failed to open {s}"
             w = int(cap.get(cv2.CAP_PROP_FRAME_WIDTH))
             h = int(cap.get(cv2.CAP_PROP_FRAME_HEIGHT))

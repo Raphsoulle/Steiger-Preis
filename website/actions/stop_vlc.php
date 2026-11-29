@@ -1,27 +1,11 @@
 <?php
 
-require_once __DIR__ . '/../config/paths.php';
+require_once __DIR__ . '/../config/action.php';
 
-$settings = readSettings();
+$VLC_PATH = str_replace('/', '\\', requireSetting(readSettings()[9], 'VLC Path'));
 
-$VLC_PATH = requireSetting($settings[9], 'VLC Path');
+// Encoded so that no character of the path can be interpreted by cmd.
+$script = "Get-Process | Where-Object { \$_.Path -eq '" . str_replace("'", "''", $VLC_PATH) . "' } | Stop-Process -Force";
+$encoded = base64_encode(iconv('UTF-8', 'UTF-16LE', $script));
 
-$escapedVLCPath = str_replace('\\', '\\\\', $VLC_PATH);
-
-$commandFind = "wmic process where \"ExecutablePath='$escapedVLCPath'\" get ProcessId";
-
-exec($commandFind, $output, $return_var);
-
-if ($return_var === 0 && count($output) > 1) {
-    array_shift($output);
-
-    foreach ($output as $pid) {
-        $pid = trim($pid);
-        if (!empty($pid)) {
-            $commandKill = "taskkill /F /PID $pid";
-            exec($commandKill, $killOutput, $killReturnVar);
-        }
-    }
-}
-
-?>
+exec("powershell -NoProfile -NonInteractive -EncodedCommand $encoded");

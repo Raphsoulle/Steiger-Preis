@@ -1,8 +1,12 @@
 <?php
 
-require_once __DIR__ . '/../config/paths.php';
+require_once __DIR__ . '/../config/action.php';
 
-$settings = readSettings();
+$OBS_PATH = requireSetting(readSettings()[10], 'OBS Path');
 
-$OBS_PATH = requireSetting($settings[10], 'OBS Path');
-exec("start \"\" \"$OBS_PATH\"");
+// OBS must be started from its own folder to find its files.
+$folder = is_file($OBS_PATH) && strcasecmp(pathinfo($OBS_PATH, PATHINFO_EXTENSION), 'exe') === 0
+    ? ' /D "' . dirname($OBS_PATH) . '"'
+    : '';
+
+launchDetached("start \"\"$folder \"$OBS_PATH\"");

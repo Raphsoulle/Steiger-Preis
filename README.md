@@ -30,8 +30,8 @@ McGill University.
 │   ├── camera-selector.php     Camera choice
 │   ├── camera.php              Live view, map and accident validation
 │   ├── settings.php            Settings page
-│   ├── actions/                Scripts called by the pages (launch, save, sort, reset...)
-│   ├── config/paths.php        Every path used by the website
+│   ├── actions/                Scripts called by the pages (launch, save, sort, clear...)
+│   ├── config/                 Paths, shared functions and access checks
 │   ├── assets/                 CSS, images and sounds
 │   ├── data/                   Local settings and current camera (created at runtime, not in Git)
 │   └── storage/                Captured images (created at runtime, not in Git)
@@ -43,14 +43,14 @@ McGill University.
     ├── accident_classifier/    Toram classifier weights (not in Git)
     └── tools/
         ├── crop_dataset.py     Small GUI used to crop dataset images
-        └── obs_controller.py   Experimental OBS WebSocket script
+        └── obs_controller.py   Optional OBS WebSocket script (configured with OBS_* variables)
 ```
 
 ## Requirements
 
-- Windows (the website launches programs through `cmd`, `start`, `wmic` and `taskkill`)
+- Windows (the website launches programs through `cmd`, `start` and PowerShell)
 - [XAMPP](https://www.apachefriends.org/) with Apache and PHP 8
-- Python 3.12, plus optionally CUDA for GPU acceleration
+- Python 3.11 or 3.12, plus optionally CUDA for GPU acceleration
 - [VLC](https://www.videolan.org/) and [OBS Studio](https://obsproject.com/)
 - A free [TomTom API key](https://developer.tomtom.com/)
 
@@ -61,10 +61,9 @@ McGill University.
 
    ```
    pip install -r ai/yolov5/requirements.txt
-   pip install tensorflow
    ```
 
-   The tools in `ai/tools` also need `pillow` and `obs-websocket-py`.
+   The optional tools need `pip install -r ai/tools/requirements.txt`.
 3. Add the model weights, which are too large for Git:
 
    | File | Location |
@@ -96,17 +95,28 @@ If the settings or the camera do not update, clear the cache of your browser.
 
 ## Known issues
 
-- With a webcam source, `ai/yolov5/utils/dataloaders.py` imports `largeurcam` and
-  `hauteurcam` (capture width and height) from `detect.py`, which does not define them.
-- `detect.py` saves images in subfolders of `runs/detect/exp*` (`rcnn`, `cropped_frame`...),
-  while `website/actions/fetch_detections.php` only reads the images directly in `exp*`.
-- `obs_controller.py` reads OBS settings whose fields are currently disabled on the settings page.
+- **False positives**: the classifier can report ordinary traffic as an accident with a high
+  confidence. An operator must always confirm the detections.
+- **Color order to verify**: `detect.py` gives BGR images (OpenCV) to the classifier. If it was
+  trained with RGB images, they should be converted. This must be measured with the dataset.
+- **Model version to verify**: `detect.py` originally loaded `cartestv41.h5`; the available model
+  is `cartestv52.h5`. Its 0.90 threshold has not been measured again.
+- **Cameras**: the listed cameras are public third-party streams that may go offline, and VLC
+  cannot always open YouTube links.
+- **Disk usage**: every overlap is saved in `ai/yolov5/runs/detect`. Use **Clear cache** on the
+  settings page regularly.
+- **Single user**: settings, camera and route are shared by every open page.
 
 ## Security
 
-Run this project **on your own machine only**. The pages have no authentication, can launch
-programs, and read `website/data/settings.txt` (including the API key) from the browser.
-Do not expose it to the Internet. That file is ignored by Git: never commit it.
+Run this project **on your own machine only**: do not expose it to the Internet.
+
+- The website can launch programs and has no user accounts. Apache (`website/.htaccess`) and the
+  scripts in `website/actions/` only accept requests from this computer, and the scripts refuse
+  requests coming from other websites.
+- `website/data/settings.txt` contains your TomTom API key and is read by the browser.
+  It is ignored by Git: never commit it.
+- YOLOv5 `.pt` files can execute code when loaded: only use weights that you trust.
 
 ## Team
 

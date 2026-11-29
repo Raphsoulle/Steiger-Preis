@@ -8,7 +8,9 @@ It is distributed under the [AGPL-3.0 license](LICENSE).
 
 - `detect.py`: vehicle collision check based on overlapping bounding boxes, call to the
   Toram accident classifier, saving of the detected frames, different default options.
-- `utils/dataloaders.py`: webcam capture through DirectShow with a forced resolution,
-  different default screen for screenshots.
+- `utils/dataloaders.py`: on Windows, local webcams are opened through DirectShow, with a
+  forced resolution (`WEBCAM_WIDTH` and `WEBCAM_HEIGHT`).
+- `requirements.txt`: TensorFlow, used by the accident classifier; setuptools kept below 81.
+- `torch.load` calls and `utils/metrics.py`: compatibility with PyTorch 2.6+ and NumPy 2.4+.
 - `utils/plots.py`: whitespace only.
 - Upstream Git/GitHub files, documentation and the sample image `zidane.jpg` were removed.

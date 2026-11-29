@@ -1,11 +1,13 @@
-<IfModule mod_headers.c>
-    # Désactiver le cache pour les fichiers HTML, CSS, JS, images, etc.
-    <FilesMatch "\.(html|htm|js|css|jpg|jpeg|png|gif|svg|webp|woff|woff2|ttf|eot|otf|ico)$">
-        Header set Cache-Control "no-store, no-cache, must-revalidate, max-age=0"
-        Header set Pragma "no-cache"
-        Header set Expires "0"
-    </FilesMatch>
-</IfModule>
+# This website can launch programs: only this computer may access it.
+Require local
 
-RewriteEngine On
-RewriteRule ^$ index.php [L]
+Options -Indexes
+
+<IfModule mod_headers.c>
+    # Always revalidate files, so that settings and camera changes are visible immediately.
+    <FilesMatch "\.(html|htm|js|css|txt|jpg|jpeg|png|gif|svg|webp|mp3)$">
+        Header set Cache-Control "no-cache"
+    </FilesMatch>
+    # Other websites must not embed this website.
+    Header set X-Frame-Options "SAMEORIGIN"
+</IfModule>

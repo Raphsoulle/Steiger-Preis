@@ -25,6 +25,7 @@ define('EMPTY_SETTINGS', str_repeat("\n", SETTINGS_COUNT - 1));
 
 foreach ([
     DATA_DIR,
+    DETECTIONS_DIR,
     PENDING_DIR,
     HISTORY_DIR . DIRECTORY_SEPARATOR . 'accident',
     HISTORY_DIR . DIRECTORY_SEPARATOR . 'safe',
@@ -42,16 +43,4 @@ foreach ([SETTINGS_FILE => EMPTY_SETTINGS, CAMERA_FILE => '', ROUTE_FILE => '', 
     }
 }
 
-// Returns the settings as an array, always at least SETTINGS_COUNT entries long.
-function readSettings(): array {
-    return array_pad(array_map('trim', file(SETTINGS_FILE, FILE_IGNORE_NEW_LINES)), SETTINGS_COUNT, '');
-}
-
-// Stops the script with an error when a required setting is still empty.
-function requireSetting(string $value, string $label): string {
-    if ($value === '') {
-        http_response_code(400);
-        exit("Missing setting: $label. Please fill it in on the settings page.");
-    }
-    return $value;
-}
+require_once __DIR__ . '/helpers.php';

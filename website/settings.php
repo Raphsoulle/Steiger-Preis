@@ -122,7 +122,6 @@ header("Expires: 0");
                         </a>
                     </div>
                     </nav>
-                    </nav>
                     <div class="nav_mobile-btn w-nav-button">
                         <div class="menu-line line-1"></div>
                         <div class="menu-line line-2"></div>

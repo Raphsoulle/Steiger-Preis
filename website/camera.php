@@ -1,4 +1,9 @@
 <?php
+require_once __DIR__ . '/config/paths.php';
+
+# a new page starts with a new route
+updateRoute([0 => '', 1 => '', 2 => '']);
+
 header('Expires: Mon, 26 Jul 1997 05:00:00 GMT');
 header('Cache-Control: no-store, no-cache, must-revalidate');
 header('Cache-Control: post-check=0, pre-check=0', FALSE);
@@ -356,15 +361,23 @@ header('Pragma: no-cache');
       <div class="padding-global"></div>
     </footer>
   </div>
-  <script src="https://unpkg.com/leaflet/dist/leaflet.js"></script>
   <script>
+
+    // displays a message without blocking the page (alert would stop the accident notifications)
+    function showMessage(text) {
+        const message = document.createElement('div');
+        message.textContent = text;
+        message.style.cssText = 'position: fixed; bottom: 20px; right: 20px; z-index: 9999; max-width: 400px; padding: 15px 20px; border: 1px solid #ff8080; border-radius: 8px; background: #24292f; color: white;';
+        document.body.appendChild(message);
+        setTimeout(() => message.remove(), 8000);
+    }
 
     // take as argument a file link
     // extract the given data out of the file
     // return its content
     async function loadTextFile(file) {
         try {
-            const response = await fetch(file);
+            const response = await fetch(file, { cache: 'no-store' });
             if (!response.ok) {
                 throw new Error('The file cannot be loaded');
             }
@@ -602,12 +615,17 @@ header('Pragma: no-cache');
                     }
                 }
             }
-        });
-
-        searchHospitals();
+        }).finally(searchHospitals);
 
         calculateInitialRoute();
     });
+
+    // names come from OpenStreetMap, where anybody can edit them
+    function escapeHtml(text) {
+        const element = document.createElement('div');
+        element.textContent = text;
+        return element.innerHTML;
+    }
 
     let hospitalMarkers = [];
 
@@ -616,24 +634,25 @@ header('Pragma: no-cache');
             const distanceInput = document.getElementById('distance');
             const distance = parseInt(distanceInput.value, 10) * 1000;
             if (isNaN(distance) || distance <= 0) {
-                alert('Please enter a valid radius !');
+                showMessage('Please enter a valid radius !');
                 return;
             }
 
             const data = await loadTextFile('data/camera.txt');
             if (!data) {
-                alert('Error loading camera\'s datas !');
+                showMessage('Error loading camera\'s datas !');
                 return;
             }
 
             const coordinates = extractCoordinatesCameraLocation(data);
             if (!coordinates) {
-                alert('Camera coordinates are invalid.');
+                showMessage('Camera coordinates are invalid.');
                 return;
             }
             const { lat, lon } = coordinates;
 
-            const overpassUrl = `https://overpass-api.de/api/interpreter?data=[out:json];(node["amenity"="hospital"](around:${distance},${lat},${lon});way["amenity"="hospital"](around:${distance},${lat},${lon});relation["amenity"="hospital"](around:${distance},${lat},${lon}););out center;`;
+            const overpassQuery = `[out:json];(node["amenity"="hospital"](around:${distance},${lat},${lon});way["amenity"="hospital"](around:${distance},${lat},${lon});relation["amenity"="hospital"](around:${distance},${lat},${lon}););out center;`;
+            const overpassUrl = `https://overpass-api.de/api/interpreter?data=${encodeURIComponent(overpassQuery)}`;
 
             const response = await fetch(overpassUrl);
             if (!response.ok) {
@@ -643,7 +662,7 @@ header('Pragma: no-cache');
             
             const distanceShow = parseInt(distanceInput.value, 10);
             if (result.elements.length === 0) {
-                alert(`No hospital found in the specified radius. (${distanceShow} km)`);
+                showMessage(`No hospital found in the specified radius. (${distanceShow} km)`);
                 return;
             }
 
@@ -666,7 +685,7 @@ header('Pragma: no-cache');
                     return;
                 }
 
-                const hospitalName = `${hospital.tags?.name} | Hospital` || 'Hospital';
+                const hospitalName = hospital.tags?.name ? `${escapeHtml(hospital.tags.name)} | Hospital` : 'Hospital';
 
                 const marker = L.marker([hospitalLat, hospitalLon], { icon: hospitalIcon }).addTo(map);
 
@@ -696,45 +715,57 @@ header('Pragma: no-cache');
         if (hospitalRouteLayer) {
             map.removeLayer(hospitalRouteLayer);
         }
-        hospitalLon = null;
-        hospitalLat = null;
-
     });
     
+    function showRouteError() {
+        showMessage('The route could not be calculated. Please check your TomTom API key on the settings page.');
+    }
+
     async function calculateInitialRoute() {
 
         const data = await loadTextFile('data/camera.txt');
         if (!data) {
-            alert('Error loading camera\'s datas !');
+            showMessage('Error loading camera\'s datas !');
             return;
         }
 
         const coordinates = extractCoordinatesAmbulanceLocation(data);
         if (!coordinates) {
-            alert('Camera coordinates are invalid.');
+            showMessage('Camera coordinates are invalid.');
             return;
         }
         const { lat, lon } = coordinates;
 
         const coordinatesCamera = extractCoordinatesCameraLocation(data);
         if (!coordinatesCamera) {
-            alert('Camera coordinates are invalid.');
+            showMessage('Camera coordinates are invalid.');
             return;
         }
 
         const { lat: lati, lon: loni } = coordinatesCamera;
 
+        // the ambulance leaves from its station again, without any hospital
+        fetch('actions/save_route.php', {
+            method: 'POST',
+            body: new URLSearchParams({ value2: `${lat}, ${lon}`, clear_hospital: '1' })
+        }).catch(error => console.error('Error:', error));
+
         const data2 = await loadTextFile('data/settings.txt');
         if (!data2) {
-            alert('Error loading datas !');
+            showMessage('Error loading datas !');
             return;
         }
-      
+
         routeColor = extractLineColor(data2);
         apiKey = extractApiKey(data2);
 
         fetch(`https://api.tomtom.com/routing/1/calculateRoute/${lat},${lon}:${lati},${loni}/json?key=${apiKey}&traffic=true&travelMode=car`)
-            .then(response => response.json())
+            .then(response => {
+                if (!response.ok) {
+                    throw new Error(`TomTom API error ${response.status}`);
+                }
+                return response.json();
+            })
             .then(data => {
                 if (data.routes.length > 0) {
                     const routeData = data.routes[0];
@@ -765,11 +796,12 @@ header('Pragma: no-cache');
 
                     map.fitBounds(bounds);
                 } else {
-                    alert('No itinerary found.');
+                    showMessage('No itinerary found.');
                 }
             })
             .catch(error => {
                 console.error('Error:', error);
+                showRouteError();
             });
     }
 
@@ -777,13 +809,13 @@ header('Pragma: no-cache');
 
         const data = await loadTextFile('data/camera.txt');
         if (!data) {
-            alert('Error loading camera\'s datas !');
+            showMessage('Error loading camera\'s datas !');
             return;
         }
 
         const coordinatesCamera = extractCoordinatesCameraLocation(data);
         if (!coordinatesCamera) {
-            alert('Camera coordinates are invalid.');
+            showMessage('Camera coordinates are invalid.');
             return;
         }
 
@@ -791,7 +823,7 @@ header('Pragma: no-cache');
 
         const data2 = await loadTextFile('data/settings.txt');
         if (!data2) {
-            alert('Error loading datas !');
+            showMessage('Error loading datas !');
             return;
         }
 
@@ -821,7 +853,12 @@ header('Pragma: no-cache');
         apiKey = extractApiKey(data2);
 
         fetch(`https://api.tomtom.com/routing/1/calculateRoute/${hospitalLat},${hospitalLon}:${lati},${loni}/json?key=${apiKey}&traffic=true&travelMode=car`)
-            .then(response => response.json())
+            .then(response => {
+                if (!response.ok) {
+                    throw new Error(`TomTom API error ${response.status}`);
+                }
+                return response.json();
+            })
             .then(data => {
                 if (data.routes.length > 0) {
                     const routeData = data.routes[0];
@@ -852,11 +889,12 @@ header('Pragma: no-cache');
 
                     map.fitBounds(bounds);
                 } else {
-                    alert('No itinerary found.');
+                    showMessage('No itinerary found.');
                 }
             })
             .catch(error => {
                 console.error('Error:', error);
+                showRouteError();
             });
         }    
     
@@ -864,13 +902,13 @@ header('Pragma: no-cache');
 
         const data = await loadTextFile('data/camera.txt');
         if (!data) {
-            alert('Error loading camera\'s datas !');
+            showMessage('Error loading camera\'s datas !');
             return;
         }
 
         const coordinatesCamera = extractCoordinatesCameraLocation(data);
         if (!coordinatesCamera) {
-            alert('Camera coordinates are invalid.');
+            showMessage('Camera coordinates are invalid.');
             return;
         }
 
@@ -878,7 +916,7 @@ header('Pragma: no-cache');
 
         const data2 = await loadTextFile('data/settings.txt');
         if (!data2) {
-            alert('Error loading datas !');
+            showMessage('Error loading datas !');
             return;
         }
 
@@ -908,7 +946,12 @@ header('Pragma: no-cache');
         apiKey = extractApiKey(data2);
 
         fetch(`https://api.tomtom.com/routing/1/calculateRoute/${hospitalLat},${hospitalLon}:${lati},${loni}/json?key=${apiKey}&traffic=true&travelMode=car`)
-            .then(response => response.json())
+            .then(response => {
+                if (!response.ok) {
+                    throw new Error(`TomTom API error ${response.status}`);
+                }
+                return response.json();
+            })
             .then(data => {
                 if (data.routes.length > 0) {
                     const routeData = data.routes[0];
@@ -939,11 +982,12 @@ header('Pragma: no-cache');
 
                     map.fitBounds(bounds);
                 } else {
-                    alert('No itinerary found.');
+                    showMessage('No itinerary found.');
                 }
             })
             .catch(error => {
                 console.error('Error:', error);
+                showRouteError();
             });
         }     
 
@@ -952,14 +996,14 @@ header('Pragma: no-cache');
 
         const data = await loadTextFile('data/route.txt');
         if (!data) {
-            alert('Error loading file data!');
+            showMessage('Error loading file data!');
             return;
         }
 
-        const lines = data.split('\n').map(line => line.trim()).filter(line => line !== '');
+        const lines = data.split('\n').map(line => line.trim());
 
-        if (lines.length < 2) {
-            alert('Le fichier ne contient pas assez de données pour un itinéraire.');
+        if (!lines[0] || !lines[1]) {
+            showMessage('There is not enough data to create a route.');
             return;
         }
 
@@ -969,7 +1013,7 @@ header('Pragma: no-cache');
 
         let googleMapsUrl;
 
-        if (lines.length === 3) {
+        if (lines[2]) {
             const [destinationLat, destinationLon] = lines[2].split(',').map(coord => coord.trim());
             const [waypointLat, waypointLon] = lines[0].split(',').map(coord => coord.trim());
             waypoints = `${waypointLat},${waypointLon}`;
@@ -987,11 +1031,10 @@ header('Pragma: no-cache');
     // make the video work
     async function loadVideoData() {
       try {
-        const response = await fetch('data/camera.txt');
-        const text = await response.text();
+        const text = await loadTextFile('data/camera.txt');
         const lines = text.split('\n');
-        const title = lines[0];
-        const videoURL = lines[1];
+        const title = lines[0].trim();
+        const videoURL = lines[1].trim();
 
         const urlPattern = /^(https?:\/\/|ftp:\/\/|www\.)/i;
         const ipPattern = /^(https?:\/\/)?([0-9]{1,3}\.){3}[0-9]{1,3}/;
@@ -1014,7 +1057,7 @@ header('Pragma: no-cache');
         document.getElementById('video-title').textContent = title;
         const videoIframe = document.getElementById('video-iframe');
         const embedURL = videoURL.replace("watch?v=", "embed/");
-        videoIframe.src = `${embedURL}?autoplay=1&mute=1&fs=0`;
+        videoIframe.src = `${embedURL}${embedURL.includes('?') ? '&' : '?'}autoplay=1&mute=1&fs=0`;
 
       } catch (error) {
         console.error('Error loading video:', error);
@@ -1033,268 +1076,110 @@ header('Pragma: no-cache');
 
     window.onload = loadVideoData;
 
-    async function openLinkFromFile() {
+    // calls a script of the actions folder and tells the user when it fails
+    async function postAction(name, values = {}) {
       try {
-        const response = await fetch('data/camera.txt');
-        const text = await response.text();
-        const lines = text.split('\n');
-        if (lines.length > 1) {
-            const link = lines[1].trim();
-            window.open(link, '_blank');
-        } else {
-            console.error('The file does not contain enough lines.');
+        const response = await fetch(`actions/${name}.php`, {
+          method: 'POST',
+          body: new URLSearchParams(values)
+        });
+        if (!response.ok) {
+          throw new Error(await response.text());
         }
+        return true;
       } catch (error) {
-        console.error('Error loading file:', error);
+        console.error('Error:', error);
+        showMessage(error.message);
+        return false;
       }
     }
 
-    document.getElementById('launch-ai-button').addEventListener('click', function(event) {
-      event.preventDefault();
-      fetch('actions/launch_ai.php', {
-          method: 'POST',
-      })
-      .catch(error => {
-          console.error('Error:', error);
+    function onClick(id, handler) {
+      document.getElementById(id).addEventListener('click', (event) => {
+        event.preventDefault();
+        handler();
       });
-    });
+    }
+
+    onClick('launch-ai-button', () => postAction('launch_ai'));
+    onClick('launch-obs-button', () => postAction('launch_obs'));
+    onClick('launch-wfm-button', () => postAction('open_detections_folder'));
+    onClick('open-history-btn', () => postAction('open_history'));
+    onClick('open-storage-btn', () => postAction('open_archive'));
 
     let vlcRunning = false;
     const vlcIcon = document.getElementById('vlcIcon');
 
-    document.getElementById('launch-vlc-button').addEventListener('click', function(event) {
-      event.preventDefault();
-      if (vlcRunning) {
-        vlcIcon.src = 'assets/images/VLC_Icon.svg';
-          vlcRunning = false;
-
-          fetch('actions/stop_vlc.php', {
-              method: 'POST',
-          })
-          .catch(error => {
-              console.error('Error:', error);
-          });
-      } else {
-          vlcIcon.src = 'assets/images/logovlc.svg';
-          vlcRunning = true;
-
-          fetch('actions/launch_vlc.php', {
-              method: 'POST',
-          })
-          .catch(error => {
-              console.error('Error:', error);
-          });
+    onClick('launch-vlc-button', async () => {
+      if (await postAction(vlcRunning ? 'stop_vlc' : 'launch_vlc')) {
+        vlcRunning = !vlcRunning;
+        vlcIcon.src = vlcRunning ? 'assets/images/logovlc.svg' : 'assets/images/VLC_Icon.svg';
       }
     });
 
-    document.getElementById('launch-obs-button').addEventListener('click', function(event) {
-      event.preventDefault();
-      fetch('actions/launch_obs.php', {
-          method: 'POST',
-          })
-      .then(response => {
-          if (!response.ok) {
-              throw new Error('Network response was not ok');
-          }
-          return response.text();
-      })
-      .then(data => {
-          console.log('Success:', data);
-      })
-      .catch(error => {
-          console.error('Error:', error);
-      });
-    });
+    // Accident notifications
+    const audio = new Audio('assets/sounds/windows-xp-error-sound.mp3');
+    audio.volume = 0.2;
 
-    document.getElementById('launch-wfm-button').addEventListener('click', function(event) {
-      event.preventDefault();
-      fetch('actions/open_detections_folder.php', {
-          method: 'POST',
-          })
-      .then(response => {
-          if (!response.ok) {
-              throw new Error('Network response was not ok');
-          }
-          return response.text();
-      })
-      .then(data => {
-          console.log('Success:', data);
-      })
-      .catch(error => {
-          console.error('Error:', error);
-      });
-    });
+    const imageContainer = document.getElementById('imageContainer');
+    const placeholderText = document.getElementById('placeholderText');
+    let currentImage = null; // image waiting for the operator
+    let reviewing = false;
 
-    document.getElementById('open-history-btn').addEventListener('click', function(event) {
-      event.preventDefault();
-      fetch('actions/open_history.php', {
-          method: 'POST',
-          })
-      .then(response => {
-          if (!response.ok) {
-              throw new Error('Network response was not ok');
-          }
-          return response.text();
-      })
-      .then(data => {
-          console.log('Success:', data);
-      })
-      .catch(error => {
-          console.error('Error:', error);
-      });
-    });
-
-    document.getElementById('open-storage-btn').addEventListener('click', function(event) {
-      event.preventDefault();
-      fetch('actions/open_archive.php', {
-          method: 'POST',
-          })
-      .then(response => {
-          if (!response.ok) {
-              throw new Error('Network response was not ok');
-          }
-          return response.text();
-      })
-      .then(data => {
-          console.log('Success:', data);
-      })
-      .catch(error => {
-          console.error('Error:', error);
-      });
-    });
-
-    document.addEventListener("DOMContentLoaded", () => {
-      const safeButton = document.getElementById("safe-button");
-      safeButton.addEventListener("click", () => {
-          try {
-              const container = document.getElementById('imageContainer');
-              const placeholderText = document.getElementById('placeholderText');
-              const images = container.getElementsByTagName('img');
-              const imagesArray = Array.from(images);
-              imagesArray.forEach(img => {
-                  container.removeChild(img);
-              });
-              placeholderText.style.display = 'block';
-              fetch('actions/mark_safe.php', {
-                  method: 'POST',
-                  headers: {
-                      'Content-Type': 'application/x-www-form-urlencoded',
-                  },
-                  body: 'action=lancerScript'
-              })
-              .then(response => response.text())
-              .then(data => {
-                  console.log('PHP script executed :', data);
-              })
-              .catch(error => {
-                  console.error('Error when executing PHP script :', error);
-              });
-          } catch (error) {
-              console.error('Error deleting images :', error);
-          }
-      });
-
-      const accidentButton = document.getElementById("accident-button");
-      accidentButton.addEventListener("click", () => {
-        try {
-          const container = document.getElementById('imageContainer'); 
-          const placeholderText = document.getElementById('placeholderText'); 
-          const images = container.querySelectorAll('img:not(#notificationImage)');
-
-          if (images.length > 0) {
-            window.location.href = "#camera-map";
-            images.forEach(img => container.removeChild(img));
-            placeholderText.style.display = 'block';
-
-            fetch('actions/mark_accident.php', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-                body: 'action=lancerScript'
-            })
-            .then(response => response.text())
-            .then(data => console.log('PHP script executed :', data))
-            .catch(error => console.error('Error when executing PHP script :', error));
-            
-          } else {
-            console.log("No images to process. No redirection.");
-          }
-        } catch (error) {
-          console.error('Error deleting images :', error);
-        }
-      });
-    });
-
-    document.addEventListener('DOMContentLoaded', function () {
-      const audio = new Audio('assets/sounds/windows-xp-error-sound.mp3');
-      audio.volume = 0.2;
-
-      let isButtonPressed = false;
-
-      function fetchImages() {
-        if (isButtonPressed) {
-          isButtonPressed = false;
-          setTimeout(fetchImages, 1000);
-          return;
-        }
-
-        fetch('actions/fetch_detections.php')
-          .then(response => response.text())
-          .then(data => {
-            console.log(data);
-            try {
-              const images = JSON.parse(data);
-              const container = document.getElementById('imageContainer');
-              const placeholderText = document.getElementById('placeholderText');
-
-              const existingImages = container.querySelectorAll('img:not(#notificationImage)');
-              const imgCount = existingImages.length;
-
-              console.log(`Number of images in container: ${imgCount}`);
-
-              if (imgCount === 0 && images.length > 0) {
-                const image = images[0];
-                const imgElement = document.createElement('img');
-                imgElement.src = 'storage/pending/' + image;
-                imgElement.alt = image;
-                imgElement.style.width = '100%';
-                imgElement.style.height = '100%';
-                imgElement.style.objectFit = 'cover';
-                container.appendChild(imgElement);
-
-                audio.play();
-                placeholderText.style.display = 'none';
-              }
-
-              if (container.querySelectorAll('img:not(#notificationImage)').length === 0) {
-                placeholderText.style.display = 'block';
-              } else {
-                placeholderText.style.display = 'none';
-              }
-            } catch (error) {
-              console.error('JSON parsing error:', error);
-            }
-          })
-          .catch(error => console.error('Image recovery error:', error));
+    function showImage(name) {
+      imageContainer.querySelectorAll('img:not(#notificationImage)').forEach(img => img.remove());
+      currentImage = name;
+      placeholderText.style.display = name ? 'none' : 'block';
+      if (!name) {
+        return;
       }
+      const image = document.createElement('img');
+      image.src = 'storage/pending/' + encodeURIComponent(name);
+      image.alt = name;
+      image.style.cssText = 'width: 100%; height: 100%; object-fit: cover;';
+      imageContainer.appendChild(image);
+      audio.play().catch(() => {}); // browsers block sounds until the first click
+    }
 
-      setInterval(fetchImages, 1000);
+    async function reviewImage(action) {
+      if (!currentImage || reviewing) {
+        return false;
+      }
+      reviewing = true;
+      const done = await postAction(action, { image: currentImage });
+      showImage(null);
+      reviewing = false;
+      return done;
+    }
 
-      document.getElementById('accident-button').addEventListener('click', function () {
-        isButtonPressed = true;
-      });
-
-      document.getElementById('safe-button').addEventListener('click', function () {
-        isButtonPressed = true;
-      });
+    onClick('safe-button', () => reviewImage('mark_safe'));
+    onClick('accident-button', async () => {
+      if (await reviewImage('mark_accident')) {
+        window.location.href = '#camera-map';
+      }
     });
+
+    // each request starts one second after the previous one ended
+    async function pollDetections() {
+      try {
+        if (!currentImage && !reviewing) {
+          const response = await fetch('actions/fetch_detections.php', { method: 'POST' });
+          if (!response.ok) {
+            throw new Error(await response.text());
+          }
+          const images = await response.json();
+          if (images.length > 0 && !currentImage && !reviewing) {
+            showImage(images[0]);
+          }
+        }
+      } catch (error) {
+        console.error('Error retrieving detections:', error);
+      }
+      setTimeout(pollDetections, 1000);
+    }
+
+    pollDetections();
   </script>
 </body>
 
 </html>
-
-<?php
-# reset notifications history and route
-include __DIR__ . '/actions/reset_notifications.php';
-include __DIR__ . '/actions/reset_route.php';
-?>
-

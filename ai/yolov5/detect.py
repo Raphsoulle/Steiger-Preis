@@ -172,7 +172,10 @@ def run(
     (save_dir / "cropped_frame").mkdir(parents=True, exist_ok=True)
     (save_dir / "focus_frame").mkdir(parents=True, exist_ok=True)
     (save_dir / "rcnn").mkdir(parents=True, exist_ok=True)
-    new_model = load_model(str(FILE.parents[1] / "accident_classifier" / "cartestv52.h5"))
+    classifier_path = FILE.parents[1] / "accident_classifier" / "cartestv52.h5"
+    if not classifier_path.is_file():
+        raise FileNotFoundError(f"Accident classifier not found: {classifier_path} (see the README)")
+    new_model = load_model(str(classifier_path), compile=False)  # inference only
 
     def is_collision(ma_liste, last_coords, derniere_collision_1, derniere_collision_2, new_model):
 
@@ -275,12 +278,12 @@ def run(
                 # Générer UUID 4
                 unique_id = str(uuid.uuid4())
 
-                # Image focus pour l'entrainement de l'IA
-                focus_image = im0[y_min:y_max, x_min:x_max]
-                frame_path = save_dir / 'focus_frame' / f"focus_frame_{frame}_{unique_id}.jpg"
-                cv2.imwrite(str(frame_path), focus_image)
-                
-                im0 = annotator.result()
+                # Image focus pour l'entrainement de l'IA (les boîtes peuvent dépasser de l'image après arrondi)
+                focus_image = im0[max(0, y_min):y_max, max(0, x_min):x_max]
+                if focus_image.size:
+                    frame_path = save_dir / 'focus_frame' / f"focus_frame_{frame}_{unique_id}.jpg"
+                    cv2.imwrite(str(frame_path), focus_image)
+
                 # Ajoute de la hauteur et de la largeur pour prendre un screen un peu moins focus sur la scène et obtenir plus de contexte
                 x_min = x_min - (0.05 * width)
                 x_max = x_max + (0.05 * width)
@@ -294,43 +297,25 @@ def run(
                 y_max = int(min(height, y_max))
 
                 # Découpe de l'image
-                cropped_valid = False
-                if x_min < x_max and y_min < y_max:
-                    cropped_image = im0[y_min:y_max, x_min:x_max]
-                    frame_path = save_dir / 'cropped_frame' / f"cropped_frame_{frame}_{unique_id}.jpg"
-                    cv2.imwrite(str(frame_path), cropped_image)
-                    cropped_valid = True
-               
+                if x_min >= x_max or y_min >= y_max:
+                    continue
+                cropped_image = im0[y_min:y_max, x_min:x_max]
+                frame_path = save_dir / 'cropped_frame' / f"cropped_frame_{frame}_{unique_id}.jpg"
+                cv2.imwrite(str(frame_path), cropped_image)
+
                 # ------------------- RCNN -------------------
-                # Spécifier le dossier contenant les images de test
-                rcnn = False
-                positives = 0
-                # Charger l'image
-                img_path = os.path.join(frame_path)
-                img = cv2.imread(img_path)
-                        
-                # Redimensionner l'image
-                resize = tf.image.resize(img, (256, 256))
-                        
-                # Faire une prédiction
-                yhat = new_model.predict(np.expand_dims(resize / 255, 0))
+                # Redimensionner l'image puis faire une prédiction
+                resize = tf.image.resize(cropped_image, (256, 256))
+                yhat = float(new_model(np.expand_dims(resize / 255, 0), training=False)[0][0])
 
-                print("La confiance de l'IA est :", yhat[0][0])        
-                # Afficher les résultats de la prédiction
-                if yhat > 0.90: 
-                    print(f"L'image {frame_path} est un accident à {yhat[0][0] * 100:.2f}%")
-                    rcnn = True
-                    positives=positives+1
-                            
-                print(positives)
-
-                # Save RCNN
-                if rcnn and cropped_valid:
+                print(f"La confiance de l'IA est : {yhat:.4f}")
+                if yhat > 0.90:
+                    print(f"L'image {frame_path} est un accident à {yhat * 100:.2f}%")
+                    # Save RCNN : c'est ce dossier que le site web lit
                     frame_path = save_dir / 'rcnn' / f"rcnn_{frame}_{unique_id}.jpg"
                     cv2.imwrite(str(frame_path), cropped_image)
 
                 # Code pour sauvegarder toute l'image si les voitures se chevauchent
-                im0 = annotator.result()
                 frame_path = save_dir / 'entire_frame' / f"entire_frame_{frame}_{unique_id}.jpg"
                 cv2.imwrite(str(frame_path), im0)
 

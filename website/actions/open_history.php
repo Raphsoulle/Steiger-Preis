@@ -1,6 +1,5 @@
 <?php
 
-require_once __DIR__ . '/../config/paths.php';
+require_once __DIR__ . '/../config/action.php';
 
-$folderPath = str_replace('/', '\\', HISTORY_DIR);
-exec("start \"\" \"$folderPath\"");
+openFolder(HISTORY_DIR);

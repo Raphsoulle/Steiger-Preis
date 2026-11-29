@@ -12,6 +12,7 @@ PyYAML>=5.3.1
 requests>=2.32.0
 scipy>=1.4.1
 thop>=0.1.1  # FLOPs computation
+tensorflow>=2.16  # Toram accident classifier
 torch>=1.8.0  # see https://pytorch.org/get-started/locally (recommended)
 torchvision>=0.9.0
 tqdm>=4.64.0
@@ -39,7 +40,7 @@ seaborn>=0.11.0
 # openvino-dev>=2023.0  # OpenVINO export
 
 # Deploy ----------------------------------------------------------------------
-setuptools>=70.0.0 # Snyk vulnerability fix
+setuptools>=70.0.0,<81  # pkg_resources is needed
 # tritonclient[all]~=2.24.0
 
 # Extras ----------------------------------------------------------------------

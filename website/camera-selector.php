@@ -125,7 +125,7 @@
           <div class="container-large">
             <div class="section_header-block is-align-center">
               <div id="w-node-abeb8f82-0703-c5b8-45b7-1a252598e7d0-f8fea149" style="-webkit-transform:translate3d(0, 30px, 0) scale3d(1, 1, 1) rotateX(0) rotateY(0) rotateZ(0) skew(0, 0);-moz-transform:translate3d(0, 30px, 0) scale3d(1, 1, 1) rotateX(0) rotateY(0) rotateZ(0) skew(0, 0);-ms-transform:translate3d(0, 30px, 0) scale3d(1, 1, 1) rotateX(0) rotateY(0) rotateZ(0) skew(0, 0);transform:translate3d(0, 30px, 0) scale3d(1, 1, 1) rotateX(0) rotateY(0) rotateZ(0) skew(0, 0);opacity:0" class="section-header_label">
-                <div class="section-header_label-text">Camera selecter</div>
+                <div class="section-header_label-text">Camera selector</div>
               </div>
               <h2 id="w-node-abeb8f82-0703-c5b8-45b7-1a252598e7d3-f8fea149" class="section-header_h2 is-align-center">Choose a webcam</h2>
               <div id="w-node-abeb8f82-0703-c5b8-45b7-1a252598e7d5-f8fea149" class="margin-top margin-small">
@@ -688,7 +688,7 @@
                   <div id="w-node-_8bc6855d-69b8-33d7-ae20-ad57f218e86c-f8fea149" data-w-id="8bc6855d-69b8-33d7-ae20-ad57f218e86c" style="opacity:0;-webkit-transform:translate3d(0, 30px, 0) scale3d(1, 1, 1) rotateX(0) rotateY(0) rotateZ(0) skew(0, 0);-moz-transform:translate3d(0, 30px, 0) scale3d(1, 1, 1) rotateX(0) rotateY(0) rotateZ(0) skew(0, 0);-ms-transform:translate3d(0, 30px, 0) scale3d(1, 1, 1) rotateX(0) rotateY(0) rotateZ(0) skew(0, 0);transform:translate3d(0, 30px, 0) scale3d(1, 1, 1) rotateX(0) rotateY(0) rotateZ(0) skew(0, 0)" class="margin-top margin-small">
                     <div class="cta-form_wrapper">
                       <div class="cta-form-block w-form">
-                        <form id="wf-form-cta-form" name="wf-form-cta-form" data-name="cta form" method="post" action="actions/save_custom_camera.php" class="cta-form" data-wf-page-id="65bd0a5ebe9efefef8fea149" data-wf-element-id="b71ce434-5497-481e-36e6-6a3ee7799c2a">
+                        <form id="wf-form-cta-form" name="wf-form-cta-form" data-name="cta form" method="post" action="#" class="cta-form" data-wf-page-id="65bd0a5ebe9efefef8fea149" data-wf-element-id="b71ce434-5497-481e-36e6-6a3ee7799c2a">
                           <div class="form-field-wrapper"><label for="Username" class="form-label">Name</label><input class="form-field error w-input" maxlength="256" name="Username" wr-type="required-field" data-name="Username" placeholder="Ex : Rotary traffic circle Derry NH USA" type="text" id="Username" required="" />
                             <div wr-type="error" class="form-field-error">Please enter a valid name</div>
                           </div>
@@ -741,6 +741,23 @@
 
   var formErrors = false;
 
+  // Stores the chosen camera, then opens its page.
+  async function saveCamera([name, link, coordinates, ambulance]) {
+    try {
+      const response = await fetch('actions/save_camera.php', {
+        method: 'POST',
+        body: new URLSearchParams({ value1: name, value2: link, value3: coordinates, value4: ambulance })
+      });
+      if (!response.ok) {
+        throw new Error(await response.text());
+      }
+      window.location.href = 'camera.php#camera-library';
+    } catch (error) {
+      console.error('Error saving the camera:', error);
+      alert('The camera could not be saved.');
+    }
+  }
+
     const fieldError = function(field) {
         field.parent().find('[wr-type="error"]').show();
         field.addClass('error');
@@ -792,39 +809,16 @@
                 return;
             }
 
-            if ($(this).hasClass('coordinates-field') && !isValidCoordinates($(this).val())) {
+            if (fieldType === 'coordinates-field' && !isValidCoordinates($(this).val())) {
                 fieldError($(this));
                 return;
             }
         });
 
         if (!formErrors) {
-            var xhr = new XMLHttpRequest();
-            xhr.open('POST', 'actions/save_camera.php', true);
-            xhr.setRequestHeader('Content-Type', 'application/x-www-form-urlencoded');
-
-            var value1 = $('[wr-type="required-field"]').eq(0).val();
-            var value2 = $('[wr-type="required-field"]').eq(1).val();
-            var value3 = $('[wr-type="required-field"]').eq(2).val();
-            var value4 = $('[wr-type="required-field"]').eq(3).val();
-
-            var data = "value1=" + encodeURIComponent(value1) + "&" +
-                    "value2=" + encodeURIComponent(value2) + "&" +
-                    "value3=" + encodeURIComponent(value3) + "&" +
-                    "value4=" + encodeURIComponent(value4);
-
-            xhr.onreadystatechange = function() {
-                if (xhr.readyState === XMLHttpRequest.DONE) {
-                    if (xhr.status === 200) {
-                        console.log("Data sent and file updated : " + xhr.responseText);
-                        window.location.href = "camera.php#camera-library";
-                    } else {
-                        console.error("Error sending data.");
-                    }
-                }
-            };
-
-            xhr.send(data);
+            saveCamera($('[wr-type="required-field"]').map(function() {
+                return $(this).val().trim();
+            }).get());
         }
     });
 
@@ -842,374 +836,32 @@
         }
     });
 
-  document.getElementById('select-button-rotary-traffic').addEventListener('click', function(event) {
-    event.preventDefault();
+  // button id, name, video link, camera coordinates, nearest ambulance station
+  const cameras = [
+    ["select-button-rotary-traffic", "Sharx Security Demo Live Cam: rotary traffic circle Derry NH USA", "https://www.youtube.com/embed/1fiF7B6VkCk", "42.8924472, -71.312135", "42.89722460677107, -71.32380003859795"],
+    ["select-button-ortseinfahrt-lofer", "Ortseinfahrt Lofer Austria", "http://85.199.13.6/mjpg/video.mjpg", "47.583302, 12.6833", "47.583055141083896, 12.696212400213767"],
+    ["select-button-4-corners", "4 Corners Camera Downtown USA", "https://www.youtube.com/embed/ByED80IKdIU", "41.9405455, -85.000352", "41.9375585802636, -84.98899654581675"],
+    ["select-button-i90-storrow", "I90 and Storrow Drive Looking West USA", "http://buic010-mediacam-camera2.bu.edu/image", "42.3451, -71.0993", "42.34338526139876, -71.12367613401726"],
+    ["select-button-jackson-hole", "Jackson Hole Wyoming USA Town Square", "https://www.youtube.com/embed/1EiC9bvVGnk", "43.47959261030006, -110.7624032318271", "43.480823305004776, -110.74949665922477"],
+    ["select-button-casa-grande", "Gebhardt Insurance Live Stream at Casa Grande Jewelry and Pawn USA", "https://www.youtube.com/embed/NAk9Ku-n0Sk", "32.88651297072439, -111.7572268473691", "32.87859572156851, -111.7561480462606"],
+    ["select-button-grand-avenue", "Grand Avenue Bridge in Glenwood Springs - Colorado USA", "https://www.youtube.com/embed/B0YjuKbVZ5w", "39.547103504788176, -107.32472672383057", "39.53325852889821, -107.32196471050594"],
+    ["select-button-old-central", "Old Central School - Grand Rapids, MN USA", "https://www.youtube.com/watch?v=b7lsZ-0KiJw", "47.23595986222299, -93.5276017993823", "47.236973962013096, -93.5491791878449"],
+    ["select-button-raggal-marul", "Raggal Marul Ski Resort - Innerbraz, Austria", "http://80.123.207.90/cgi-bin/faststream.jpg", "47.150002, 9.916700", "47.21571568396062, 9.814544274787194"],
+    ["select-button-tokyo-shinjuku", "2024 Tokyo Shinjuku 新宿 大ガード交差点 Live Ch", "https://www.youtube.com/embed/6dp-bvQ7RWo", "35.69353953739404, 139.69942085943921", "35.7264715127769, 139.6760743636174"],
+    ["select-button-kielce-university", "Kielce University of Technology - Poland", "http://kamera.wseip.edu.pl/axis-cgi/mjpg/video.cgi", "50.833302, 20.666700", "50.81681514182688, 20.643663239358222"],
+    ["select-button-dutchmanrenzo-clocks", "Lausanne, pont Bessières - Switzerland", "https://www.youtube.com/embed/y3sMI1HtZfE", "46.52090348238306, 6.6368633856182075", "46.52343036871341, 6.638438736338743"],
+    ["select-button-peace-bridge", "Peace Bridge - Canada Bound", "https://www.youtube.com/watch?v=DnUFAShZKus", "42.90833504922968, -78.91837177940612", "42.89120341914342, -78.87305665455254"],
+    ["select-button-public-square", "Public Square, Watertown NY — Jake Johnson Properties", "https://www.youtube.com/embed/Zz9hMrxl20I", "43.97477973167536, -75.91065564868931", "43.974772240590546, -75.91237306452436"],
+    ["select-button-city-of", "City of Auburn Toomer's Corner Webcam - USA", "https://www.youtube.com/embed/5WN2PJ_Qxjs", "32.60650901934239, -85.48183645748789", "32.64164914048738, -85.40368130565464"],
+    ["select-button-the-brian", "The Brian Boru Pub Live Webcam Glasnevin - Dublin Ireland", "https://www.youtube.com/embed/Fbm5c19rg7I", "53.365108672746025, -6.271859987006433", "53.35934365214379, -6.252636725494801"]
+  ];
 
-    var xhr = new XMLHttpRequest();
-    xhr.open('POST', 'actions/save_camera.php', true);
-    xhr.setRequestHeader('Content-Type', 'application/x-www-form-urlencoded');
-
-    var data = "value1=Sharx Security Demo Live Cam: rotary traffic circle Derry NH USA&value2=https://www.youtube.com/embed/1fiF7B6VkCk&value3=42.8924472, -71.312135&value4=42.89722460677107, -71.32380003859795";
-
-    xhr.onreadystatechange = function() {
-        if (xhr.readyState === XMLHttpRequest.DONE) {
-            if (xhr.status === 200) {
-                console.log("Data sent and file updated : " + xhr.responseText);
-                window.location.href = "camera.php#camera-library";
-            } else {
-                console.error("Error sending data.");
-            }
-        }
-    };
-
-    xhr.send(data);
+  cameras.forEach(([buttonId, ...values]) => {
+    document.getElementById(buttonId).addEventListener('click', (event) => {
+      event.preventDefault();
+      saveCamera(values);
+    });
   });
-
-  document.getElementById('select-button-ortseinfahrt-lofer').addEventListener('click', function(event) {
-    event.preventDefault();
-
-    var xhr = new XMLHttpRequest();
-    xhr.open('POST', 'actions/save_camera.php', true);
-    xhr.setRequestHeader('Content-Type', 'application/x-www-form-urlencoded');
-
-    var data = "value1=Ortseinfahrt Lofer Austria&value2=http://85.199.13.6/mjpg/video.mjpg&value3=47.583302, 12.6833&value4=47.583055141083896, 12.696212400213767";
-
-    xhr.onreadystatechange = function() {
-        if (xhr.readyState === XMLHttpRequest.DONE) {
-            if (xhr.status === 200) {
-                console.log("Data sent and file updated : " + xhr.responseText);
-                window.location.href = "camera.php#camera-library";
-            } else {
-                console.error("Error sending data.");
-            }
-        }
-    };
-
-    xhr.send(data);
-  });
-
-  document.getElementById('select-button-4-corners').addEventListener('click', function(event) {
-    event.preventDefault();
-
-    var xhr = new XMLHttpRequest();
-    xhr.open('POST', 'actions/save_camera.php', true);
-    xhr.setRequestHeader('Content-Type', 'application/x-www-form-urlencoded');
-
-    var data = "value1=4 Corners Camera Downtown USA&value2=https://www.youtube.com/embed/ByED80IKdIU&value3=41.9405455, -85.000352&value4=41.9375585802636, -84.98899654581675";
-
-    xhr.onreadystatechange = function() {
-        if (xhr.readyState === XMLHttpRequest.DONE) {
-            if (xhr.status === 200) {
-                console.log("Data sent and file updated : " + xhr.responseText);
-                window.location.href = "camera.php#camera-library";
-            } else {
-                console.error("Error sending data.");
-            }
-        }
-    };
-
-    xhr.send(data);
-  });
-
-  document.getElementById('select-button-i90-storrow').addEventListener('click', function(event) {
-    event.preventDefault();
-
-    var xhr = new XMLHttpRequest();
-    xhr.open('POST', 'actions/save_camera.php', true);
-    xhr.setRequestHeader('Content-Type', 'application/x-www-form-urlencoded');
-
-    var data = "value1=I90 and Storrow Drive Looking West USA&value2=http://buic010-mediacam-camera2.bu.edu/image&value3=42.3451, -71.0993&value4=42.34338526139876, -71.12367613401726";
-
-    xhr.onreadystatechange = function() {
-        if (xhr.readyState === XMLHttpRequest.DONE) {
-            if (xhr.status === 200) {
-                console.log("Data sent and file updated : " + xhr.responseText);
-                window.location.href = "camera.php#camera-library";
-            } else {
-                console.error("Error sending data.");
-            }
-        }
-    };
-
-    xhr.send(data);
-  });
-
-  document.getElementById('select-button-jackson-hole').addEventListener('click', function(event) {
-    event.preventDefault();
-
-    var xhr = new XMLHttpRequest();
-    xhr.open('POST', 'actions/save_camera.php', true);
-    xhr.setRequestHeader('Content-Type', 'application/x-www-form-urlencoded');
-
-    var data = "value1=Jackson Hole Wyoming USA Town Square&value2=https://www.youtube.com/embed/1EiC9bvVGnk&value3=43.47959261030006, -110.7624032318271&value4=43.480823305004776, -110.74949665922477";
-
-    xhr.onreadystatechange = function() {
-        if (xhr.readyState === XMLHttpRequest.DONE) {
-            if (xhr.status === 200) {
-                console.log("Data sent and file updated : " + xhr.responseText);
-                window.location.href = "camera.php#camera-library";
-            } else {
-                console.error("Error sending data.");
-            }
-        }
-    };
-
-    xhr.send(data);
-  });
-
-  document.getElementById('select-button-casa-grande').addEventListener('click', function(event) {
-    event.preventDefault();
-
-    var xhr = new XMLHttpRequest();
-    xhr.open('POST', 'actions/save_camera.php', true);
-    xhr.setRequestHeader('Content-Type', 'application/x-www-form-urlencoded');
-
-    var data = "value1=Gebhardt Insurance Live Stream at Casa Grande Jewelry and Pawn USA&value2=https://www.youtube.com/embed/NAk9Ku-n0Sk&value3=32.88651297072439, -111.7572268473691&value4=32.87859572156851, -111.7561480462606";
-
-    xhr.onreadystatechange = function() {
-        if (xhr.readyState === XMLHttpRequest.DONE) {
-            if (xhr.status === 200) {
-                console.log("Data sent and file updated : " + xhr.responseText);
-                window.location.href = "camera.php#camera-library";
-            } else {
-                console.error("Error sending data.");
-            }
-        }
-    };
-
-    xhr.send(data);
-  });
-
-  document.getElementById('select-button-grand-avenue').addEventListener('click', function(event) {
-    event.preventDefault();
-
-    var xhr = new XMLHttpRequest();
-    xhr.open('POST', 'actions/save_camera.php', true);
-    xhr.setRequestHeader('Content-Type', 'application/x-www-form-urlencoded');
-
-    var data = "value1=Grand Avenue Bridge in Glenwood Springs - Colorado USA&value2=https://www.youtube.com/embed/B0YjuKbVZ5w&value3=39.547103504788176, -107.32472672383057&value4=39.53325852889821, -107.32196471050594";
-
-    xhr.onreadystatechange = function() {
-        if (xhr.readyState === XMLHttpRequest.DONE) {
-            if (xhr.status === 200) {
-                console.log("Data sent and file updated : " + xhr.responseText);
-                window.location.href = "camera.php#camera-library";
-            } else {
-                console.error("Error sending data.");
-            }
-        }
-    };
-
-    xhr.send(data);
-  });
-
-  document.getElementById('select-button-old-central').addEventListener('click', function(event) {
-    event.preventDefault();
-
-    var xhr = new XMLHttpRequest();
-    xhr.open('POST', 'actions/save_camera.php', true);
-    xhr.setRequestHeader('Content-Type', 'application/x-www-form-urlencoded');
-
-    var data = "value1=Old Central School - Grand Rapids, MN USA&value2=https://www.youtube.com/watch?v=b7lsZ-0KiJw&value3=47.23595986222299, -93.5276017993823&value4=47.236973962013096, -93.5491791878449";
-
-    xhr.onreadystatechange = function() {
-        if (xhr.readyState === XMLHttpRequest.DONE) {
-            if (xhr.status === 200) {
-                console.log("Data sent and file updated : " + xhr.responseText);
-                window.location.href = "camera.php#camera-library";
-            } else {
-                console.error("Error sending data.");
-            }
-        }
-    };
-
-    xhr.send(data);
-  });
-
-  document.getElementById('select-button-raggal-marul').addEventListener('click', function(event) {
-    event.preventDefault();
-
-    var xhr = new XMLHttpRequest();
-    xhr.open('POST', 'actions/save_camera.php', true);
-    xhr.setRequestHeader('Content-Type', 'application/x-www-form-urlencoded');
-
-    var data = "value1=Raggal Marul Ski Resort - Innerbraz, Austria&value2=http://80.123.207.90/cgi-bin/faststream.jpg&value3=47.150002, 9.916700&value4=47.21571568396062, 9.814544274787194";
-
-    xhr.onreadystatechange = function() {
-        if (xhr.readyState === XMLHttpRequest.DONE) {
-            if (xhr.status === 200) {
-                console.log("Data sent and file updated : " + xhr.responseText);
-                window.location.href = "camera.php#camera-library";
-            } else {
-                console.error("Error sending data.");
-            }
-        }
-    };
-
-    xhr.send(data);
-  });
-
-  document.getElementById('select-button-tokyo-shinjuku').addEventListener('click', function(event) {
-    event.preventDefault();
-
-    var xhr = new XMLHttpRequest();
-    xhr.open('POST', 'actions/save_camera.php', true);
-    xhr.setRequestHeader('Content-Type', 'application/x-www-form-urlencoded');
-
-    var data = "value1=2024 Tokyo Shinjuku 新宿 大ガード交差点 Live Ch&value2=https://www.youtube.com/embed/6dp-bvQ7RWo&value3=35.69353953739404, 139.69942085943921&value4=35.7264715127769, 139.6760743636174";
-
-    xhr.onreadystatechange = function() {
-        if (xhr.readyState === XMLHttpRequest.DONE) {
-            if (xhr.status === 200) {
-                console.log("Data sent and file updated : " + xhr.responseText);
-                window.location.href = "camera.php#camera-library";
-            } else {
-                console.error("Error sending data.");
-            }
-        }
-    };
-
-    xhr.send(data);
-  });
-
-  document.getElementById('select-button-kielce-university').addEventListener('click', function(event) {
-    event.preventDefault();
-
-    var xhr = new XMLHttpRequest();
-    xhr.open('POST', 'actions/save_camera.php', true);
-    xhr.setRequestHeader('Content-Type', 'application/x-www-form-urlencoded');
-
-    var data = "value1=Kielce University of Technology - Poland&value2=http://kamera.wseip.edu.pl/axis-cgi/mjpg/video.cgi&value3=50.833302, 20.666700&value4=50.81681514182688, 20.643663239358222";
-
-    xhr.onreadystatechange = function() {
-        if (xhr.readyState === XMLHttpRequest.DONE) {
-            if (xhr.status === 200) {
-                console.log("Data sent and file updated : " + xhr.responseText);
-                window.location.href = "camera.php#camera-library";
-            } else {
-                console.error("Error sending data.");
-            }
-        }
-    };
-
-    xhr.send(data);
-  });
-
-  document.getElementById('select-button-dutchmanrenzo-clocks').addEventListener('click', function(event) {
-    event.preventDefault();
-
-    var xhr = new XMLHttpRequest();
-    xhr.open('POST', 'actions/save_camera.php', true);
-    xhr.setRequestHeader('Content-Type', 'application/x-www-form-urlencoded');
-
-    var data = "value1=Lausanne, pont Bessières - Switzerland&value2=https://www.youtube.com/embed/y3sMI1HtZfE&value3=46.52090348238306, 6.6368633856182075&value4=46.52343036871341, 6.638438736338743";
-
-    xhr.onreadystatechange = function() {
-        if (xhr.readyState === XMLHttpRequest.DONE) {
-            if (xhr.status === 200) {
-                console.log("Data sent and file updated : " + xhr.responseText);
-                window.location.href = "camera.php#camera-library";
-            } else {
-                console.error("Error sending data.");
-            }
-        }
-    };
-
-    xhr.send(data);
-  });
-
-  document.getElementById('select-button-peace-bridge').addEventListener('click', function(event) {
-    event.preventDefault();
-
-    var xhr = new XMLHttpRequest();
-    xhr.open('POST', 'actions/save_camera.php', true);
-    xhr.setRequestHeader('Content-Type', 'application/x-www-form-urlencoded');
-
-    var data = "value1=Peace Bridge - Canada Bound&value2=https://www.youtube.com/watch?v=DnUFAShZKus&value3=42.90833504922968, -78.91837177940612&value4=42.89120341914342, -78.87305665455254";
-
-    xhr.onreadystatechange = function() {
-        if (xhr.readyState === XMLHttpRequest.DONE) {
-            if (xhr.status === 200) {
-                console.log("Data sent and file updated : " + xhr.responseText);
-                window.location.href = "camera.php#camera-library";
-            } else {
-                console.error("Error sending data.");
-            }
-        }
-    };
-
-    xhr.send(data);
-  });
-
-  document.getElementById('select-button-public-square').addEventListener('click', function(event) {
-    event.preventDefault();
-
-    var xhr = new XMLHttpRequest();
-    xhr.open('POST', 'actions/save_camera.php', true);
-    xhr.setRequestHeader('Content-Type', 'application/x-www-form-urlencoded');
-
-    var data = "value1=Public Square, Watertown NY — Jake Johnson Properties&value2=https://www.youtube.com/embed/Zz9hMrxl20I&value3=43.97477973167536, -75.91065564868931&value4=43.974772240590546, -75.91237306452436";
-
-    xhr.onreadystatechange = function() {
-        if (xhr.readyState === XMLHttpRequest.DONE) {
-            if (xhr.status === 200) {
-                console.log("Data sent and file updated : " + xhr.responseText);
-                window.location.href = "camera.php#camera-library";
-            } else {
-                console.error("Error sending data.");
-            }
-        }
-    };
-
-    xhr.send(data);
-  });
-
-  document.getElementById('select-button-city-of').addEventListener('click', function(event) {
-    event.preventDefault();
-
-    var xhr = new XMLHttpRequest();
-    xhr.open('POST', 'actions/save_camera.php', true);
-    xhr.setRequestHeader('Content-Type', 'application/x-www-form-urlencoded');
-
-    var data = "value1=City of Auburn Toomer's Corner Webcam - USA&value2=https://www.youtube.com/embed/5WN2PJ_Qxjs&value3=32.60650901934239, -85.48183645748789&value4=32.64164914048738, -85.40368130565464";
-
-    xhr.onreadystatechange = function() {
-        if (xhr.readyState === XMLHttpRequest.DONE) {
-            if (xhr.status === 200) {
-                console.log("Data sent and file updated : " + xhr.responseText);
-                window.location.href = "camera.php#camera-library";
-            } else {
-                console.error("Error sending data.");
-            }
-        }
-    };
-
-    xhr.send(data);
-  });
-
-  document.getElementById('select-button-the-brian').addEventListener('click', function(event) {
-    event.preventDefault();
-
-    var xhr = new XMLHttpRequest();
-    xhr.open('POST', 'actions/save_camera.php', true);
-    xhr.setRequestHeader('Content-Type', 'application/x-www-form-urlencoded');
-
-    var data = "value1=The Brian Boru Pub Live Webcam Glasnevin - Dublin Ireland&value2=https://www.youtube.com/embed/Fbm5c19rg7I&value3=53.365108672746025, -6.271859987006433&value4=53.35934365214379, -6.252636725494801";
-
-    xhr.onreadystatechange = function() {
-        if (xhr.readyState === XMLHttpRequest.DONE) {
-            if (xhr.status === 200) {
-                console.log("Data sent and file updated : " + xhr.responseText);
-                window.location.href = "camera.php#camera-library";
-            } else {
-                console.error("Error sending data.");
-            }
-        }
-    };
-
-    xhr.send(data);
-  });
-
 </script>
 
 </body>

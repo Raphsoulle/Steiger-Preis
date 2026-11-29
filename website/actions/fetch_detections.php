@@ -1,82 +1,44 @@
 <?php
 
-require_once __DIR__ . '/../config/paths.php';
+require_once __DIR__ . '/../config/action.php';
 
+header('Content-Type: application/json');
 
-$expDirectory = DETECTIONS_DIR;
-$logFilePath = LOGS_FILE;
-$unprocessedDir = PENDING_DIR;
+// Most recently active run: the one whose classifier folder changed last.
+$folders = glob(DETECTIONS_DIR . '/exp*/rcnn', GLOB_ONLYDIR);
+usort($folders, fn($a, $b) => filemtime($b) <=> filemtime($a));
 
-if (!is_dir($expDirectory)) {
-    die("The $expDirectory does not exist.\n");
-}
-if (!is_file($logFilePath)) {
-    die("The log file $logFilePath does not exist.\n");
-}
-if (!is_dir($unprocessedDir)) {
-    mkdir($unprocessedDir, 0777, true);
-}
+if ($folders) {
+    $known = array_flip(file(LOGS_FILE, FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES));
+    $usedSeconds = [];
+    $newEntries = '';
 
-$directories = glob($expDirectory . '/exp*', GLOB_ONLYDIR);
-usort($directories, function ($a, $b) {
-    return (int)filter_var($b, FILTER_SANITIZE_NUMBER_INT) - (int)filter_var($a, FILTER_SANITIZE_NUMBER_INT);
-});
-
-if (empty($directories)) {
-    die("No exp files found in $expDirectory.\n");
-}
-
-$latestDirectory = $directories[0];
-
-$logEntries = file($logFilePath, FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES);
-$logEntries = array_map('trim', $logEntries);
-
-$images = glob($latestDirectory . '/*.{jpg,jpeg,png,gif}', GLOB_BRACE);
-if (empty($images)) {
-    die("[]");
-}
-
-$imagesByTimestamp = [];
-foreach ($images as $image) {
-    $imageName = basename($image);
-    $imageTime = filemtime($image);
-
-    if (!in_array($imageName, $logEntries)) {
-        if (!isset($imagesByTimestamp[$imageTime])) {
-            $imagesByTimestamp[$imageTime] = [];
+    foreach (glob($folders[0] . '/*.{jpg,jpeg,png,gif}', GLOB_BRACE) as $image) {
+        $name = basename($image);
+        if (isset($known[$name])) {
+            continue;
         }
-        $imagesByTimestamp[$imageTime][] = $image;
+
+        $time = filemtime($image);
+        if ($time >= time()) {
+            continue; // may still be being written: handled by the next request
+        }
+
+        // Only the first image of each second is shown, the others are duplicates.
+        if (!isset($usedSeconds[$time]) && !copy($image, PENDING_DIR . DIRECTORY_SEPARATOR . $name)) {
+            continue;
+        }
+        $usedSeconds[$time] = true;
+        $newEntries .= $name . "\n";
+    }
+
+    if ($newEntries !== '') {
+        file_put_contents(LOGS_FILE, $newEntries, FILE_APPEND | LOCK_EX);
     }
 }
 
-foreach ($imagesByTimestamp as $timestamp => $images) {
-    foreach ($images as $index => $image) {
-        $imageName = basename($image);
+// Oldest first.
+$pending = glob(PENDING_DIR . DIRECTORY_SEPARATOR . '*.{jpg,jpeg,png,gif}', GLOB_BRACE);
+usort($pending, fn($a, $b) => filemtime($a) <=> filemtime($b));
 
-        if ($index === 0) {
-            $destination = $unprocessedDir . DIRECTORY_SEPARATOR . $imageName;
-            if (copy($image, $destination)) {
-                file_put_contents($logFilePath, $imageName . PHP_EOL, FILE_APPEND);
-            }
-        } else {
-            file_put_contents($logFilePath, $imageName . PHP_EOL, FILE_APPEND);
-        }
-    }
-}
-
-ini_set('display_errors', 1);
-error_reporting(E_ALL);
-
-if (!is_dir($unprocessedDir)) {
-    die('The pending folder does not exist.');
-}
-
-$images = glob($unprocessedDir . DIRECTORY_SEPARATOR . '*.{jpg,jpeg,png,gif}', GLOB_BRACE);
-
-$imageList = [];
-foreach ($images as $image) {
-    $imageList[] = basename($image);
-}
-
-echo json_encode($imageList);
-?>
+echo json_encode(array_map('basename', $pending));

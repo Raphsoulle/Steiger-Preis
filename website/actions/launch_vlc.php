@@ -1,24 +1,21 @@
 <?php
 
-require_once __DIR__ . '/../config/paths.php';
+require_once __DIR__ . '/../config/action.php';
 
-$settings = readSettings();
-$data = file(CAMERA_FILE, FILE_IGNORE_NEW_LINES);
+$VLC_PATH = requireSetting(readSettings()[9], 'VLC Path');
+$camera = file(CAMERA_FILE, FILE_IGNORE_NEW_LINES);
+$video = trim($camera[1] ?? '', " \t\r\n\"");
 
-$VLC_PATH = requireSetting($settings[9], 'VLC Path');
-
-$video_url = $data[1];
-
-function isWindowsPath($video_url) {
-    return preg_match('/^[a-zA-Z]:\\\\/', $video_url) === 1;
+if ($video === '' || str_contains($video, '"') || str_starts_with($video, '-')) {
+    fail(400, 'Choose a camera with a valid link first.');
 }
 
-if (isWindowsPath($video_url)) {
-    $vlcCommand = "\"$VLC_PATH\" \"$video_url\" --loop --no-audio";
+$isWindowsPath = preg_match('#^[a-zA-Z]:[\\\\/]#', $video) === 1;
+
+if ($isWindowsPath) {
+    $vlcCommand = "\"$VLC_PATH\" \"$video\" --loop --no-audio";
 } else {
-    $vlcCommand = "\"$VLC_PATH\" \"$video_url\" :sout=#transcode{vcodec=theo,vb=800,acodec=vorb,ab=128,channels=2,samplerate=44100}:duplicate{dst=http{mux=ogg,dst=:81/},dst=display} :sout-keep";
+    $vlcCommand = "\"$VLC_PATH\" \"$video\" :sout=#transcode{vcodec=theo,vb=800,acodec=vorb,ab=128,channels=2,samplerate=44100}:duplicate{dst=http{mux=ogg,dst=:81/},dst=display} :sout-keep";
 }
 
-exec("start \"\" $vlcCommand");
-
-?>
+launchDetached("start \"\" $vlcCommand");

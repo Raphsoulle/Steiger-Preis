@@ -1,110 +1,79 @@
-import os
+"""Small GUI to crop dataset images: draw a rectangle, then press space or click on "Validate"."""
+
 import shutil
 from pathlib import Path
-from tkinter import Tk, Button, Canvas, Label
+from tkinter import Button, Canvas, Label, Tk
+
 from PIL import Image, ImageTk
 
-# Dossiers (à côté de ce script, ignorés par Git)
-dataset_folder = Path(__file__).resolve().parent / "dataset"
-input_folder = dataset_folder / "to_crop"
-output_folder = dataset_folder / "cropped"
-processed_folder = dataset_folder / "processed"
+# Folders, next to this script and ignored by Git
+DATASET = Path(__file__).resolve().parent / "dataset"
+INPUT_FOLDER = DATASET / "to_crop"
+OUTPUT_FOLDER = DATASET / "cropped"
+PROCESSED_FOLDER = DATASET / "processed"
+EXTENSIONS = {".jpg", ".jpeg", ".png", ".bmp", ".webp"}
+MAX_SIZE = (1200, 800)  # larger images are only scaled down on screen
 
-input_folder.mkdir(parents=True, exist_ok=True)
 
-# Initialiser les variables
-cropping = False
-start_x, start_y = 0, 0
-rect = None
-current_image_path = None
-selection_validee = False
-last_image_cropped_name = ""
+class CropTool:
+    def __init__(self, root):
+        self.image = self.path = self.rect = None
+        self.scale = 1.0
+        self.start = (0, 0)
 
-def select_area(event):
-    global start_x, start_y, cropping, selection_validee
-    cropping = True
-    selection_validee = False
-    start_x, start_y = event.x, event.y
+        self.status = Label(root, text="", anchor="e")
+        self.status.pack(anchor="ne")
+        self.canvas = Canvas(root, width=MAX_SIZE[0], height=MAX_SIZE[1])
+        self.canvas.pack()
+        Button(root, text="Validate", command=self.validate).pack(side="right")
 
-def crop_area(event):
-    global cropping, rect
-    if cropping:
-        if rect:
-            canvas.delete(rect)
-        rect = canvas.create_rectangle(start_x, start_y, event.x, event.y, outline="red")
+        self.canvas.bind("<ButtonPress-1>", self.begin)
+        self.canvas.bind("<B1-Motion>", self.draw)
+        root.bind("<space>", self.validate)
+        self.load_next()
 
-def release_area(event):
-    global cropping
-    cropping = False
+    def begin(self, event):
+        self.start = (event.x, event.y)
+        self.canvas.delete("selection")
+        self.rect = None
 
-def validate_selection(event=None):
-    global current_image_path, start_x, start_y, rect, selection_validee
-    if not selection_validee and rect:
-        x0, y0, x1, y1 = canvas.coords(rect)
+    def draw(self, event):
+        self.canvas.delete("selection")
+        self.rect = self.canvas.create_rectangle(*self.start, event.x, event.y, outline="red", tags="selection")
 
-        # S'assurer que les coordonnées ne dépassent pas les bords de l'image
-        x0 = max(0, x0)
-        y0 = max(0, y0)
-        x1 = min(current_image.width, x1)
-        y1 = min(current_image.height, y1)
+    def load_next(self):
+        self.canvas.delete("all")
+        self.image = self.path = self.rect = None
+        images = sorted(p for p in INPUT_FOLDER.iterdir() if p.suffix.lower() in EXTENSIONS)
+        if not images:
+            self.status.config(text=f"No image left in {INPUT_FOLDER}")
+            return
+        self.path = images[0]
+        with Image.open(self.path) as image:  # closed at once: Windows cannot move an open file
+            self.image = image.copy()
+        preview = self.image.copy()
+        preview.thumbnail(MAX_SIZE)
+        self.scale = self.image.width / preview.width
+        self.photo = ImageTk.PhotoImage(preview)  # reference kept to avoid garbage collection
+        self.canvas.create_image(0, 0, anchor="nw", image=self.photo)
+        self.status.config(text=f"{self.path.name} ({len(images)} left)")
 
-        cropped_image = current_image.crop((x0, y0, x1, y1))
-        save_cropped_image(cropped_image)
-        selection_validee = True
-        move_original_image()
+    def validate(self, event=None):
+        if not self.image or not self.rect:
+            return
+        x0, y0, x1, y1 = (round(value * self.scale) for value in self.canvas.coords(self.rect))
+        box = (max(0, x0), max(0, y0), min(self.image.width, x1), min(self.image.height, y1))
+        if box[0] >= box[2] or box[1] >= box[3]:
+            return
+        self.image.crop(box).save(OUTPUT_FOLDER / self.path.name)
+        shutil.move(self.path, PROCESSED_FOLDER / self.path.name)
+        self.load_next()
 
-def save_cropped_image(image):
-    global last_image_cropped_name
-    if not os.path.exists(output_folder):
-        os.makedirs(output_folder)
-    output_path = os.path.join(output_folder, os.path.basename(current_image_path))
-    image.save(output_path)
-    last_image_cropped_name = os.path.basename(current_image_path)
-    label_last_image.config(text=f"Dernière image traitée : {last_image_cropped_name}")
-    load_next_image()
 
-def move_original_image():
-    if not os.path.exists(processed_folder):
-        os.makedirs(processed_folder)
-    # Déplace l'image originale uniquement après la validation
-    shutil.move(current_image_path, os.path.join(processed_folder, os.path.basename(current_image_path)))
-
-def load_next_image():
-    global current_image_path, current_image, rect
-    try:
-        image_file = os.listdir(input_folder)[0]
-        current_image_path = os.path.join(input_folder, image_file)
-        img = Image.open(current_image_path)
-        current_image = img
-        tk_image = ImageTk.PhotoImage(img)
-        canvas.create_image(0, 0, anchor="nw", image=tk_image)
-        canvas.config(scrollregion=canvas.bbox("all"))  # Ajuster le canevas
-        canvas.image = tk_image  # Sauvegarde la référence pour éviter le garbage collection
-        if rect:
-            canvas.delete(rect)
-    except IndexError:
-        print("Toutes les images ont été traitées")
-
-# Interface graphique
-root = Tk()
-root.title("Outil de cropping")
-
-canvas = Canvas(root, width=800, height=600)
-canvas.pack()
-
-canvas.bind("<ButtonPress-1>", select_area)
-canvas.bind("<B1-Motion>", crop_area)
-canvas.bind("<ButtonRelease-1>", release_area)
-root.bind("<space>", validate_selection)
-
-# Ajouter un bouton pour valider la sélection
-btn_valider = Button(root, text="Valider", command=validate_selection)
-btn_valider.pack(side="right")
-
-# Ajouter une étiquette pour afficher la dernière image traitée
-label_last_image = Label(root, text="Dernière image traitée : Aucune", anchor="e")
-label_last_image.pack(anchor="ne")
-
-load_next_image()
-
-root.mainloop()
+if __name__ == "__main__":
+    for folder in (INPUT_FOLDER, OUTPUT_FOLDER, PROCESSED_FOLDER):
+        folder.mkdir(parents=True, exist_ok=True)
+    window = Tk()
+    window.title("Crop tool")
+    CropTool(window)
+    window.mainloop()
