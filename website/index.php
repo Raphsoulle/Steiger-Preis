@@ -632,7 +632,7 @@
                   <div class="pricing-card-full-width_inner">
                     <h3 class="pricing-card_header">AI source code & dataset</h3>
                     <p class="text-size-medium is-align-center">Access the Github repository of our artificial intelligence source code or discover the dataset.</p>
-                    <div class="pricing-card_special">Access link</div><a data-w-id="eee68448-df91-54d8-e773-b1d69c943897" href="https://drive.google.com/drive/folders/1sLW5HUrvDqzuZvc-rImKnJ5F_AC9ZiIi?usp=drive_link" class="button is-primary is-pricing-special w-inline-block">
+                    <div class="pricing-card_special">Access link</div><a data-w-id="eee68448-df91-54d8-e773-b1d69c943897" href="https://github.com/Raphsoulle/Steiger-Preis" class="button is-primary is-pricing-special w-inline-block">
                       <div>Source code</div>
                     </a>
                     <a data-w-id="eee68448-df91-54d8-e773-b1d69c943897" href="https://drive.google.com/file/d/1Hp95k7DjBnEogZIBpSFGC1fhe5ZJOS2y/view?usp=sharing" class="button is-primary is-pricing-special w-inline-block" style="margin-top: 20px;">
@@ -643,8 +643,8 @@
                 <div id="w-node-eee68448-df91-54d8-e773-b1d69c94388f-f8fea149" class="card is-pricing is-full-width">
                   <div class="pricing-card-full-width_inner">
                     <h3 class="pricing-card_header">Website source code</h3>
-                    <p class="text-size-medium is-align-center">Access the Google Drive of our website source code.</p>
-                    <div class="pricing-card_special">Access link</div><a data-w-id="eee68448-df91-54d8-e773-b1d69c943897" href="https://drive.google.com/drive/folders/14dRvxl2uAe2R0QLTczy6RQrnj-rIzG1k?usp=sharing" class="button is-primary is-pricing-special w-inline-block">
+                    <p class="text-size-medium is-align-center">Access the GitHub repository of our website source code.</p>
+                    <div class="pricing-card_special">Access link</div><a data-w-id="eee68448-df91-54d8-e773-b1d69c943897" href="https://github.com/Raphsoulle/Steiger-Preis" class="button is-primary is-pricing-special w-inline-block">
                       <div>Source code</div>
                     </a>
                   </div>
